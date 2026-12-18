@@ -85,6 +85,47 @@ function validerR1EtR2(PDO $pdo, string $clientTrim, string $couvertsRaw, string
     return null;
 }
 
+function couvertsDejaReservesJour(PDO $pdo, string $dateIso): int
+{
+    $stmt = $pdo->prepare(
+        "SELECT COALESCE(SUM(couverts), 0)
+         FROM reservations
+         WHERE statut = 'confirmee'
+           AND date_debut <= :date_jour
+           AND date_fin >= :date_jour"
+    );
+    $stmt->execute([':date_jour' => $dateIso]);
+    return (int) $stmt->fetchColumn();
+}
+
+function validerR3EtR4(PDO $pdo, string $dateJourRaw, string $dateDebutRaw, string $dateFinRaw, int $couverts): ?string
+{
+    $dtJour = parserDateIso($dateJourRaw) ?? new DateTimeImmutable('2026-03-02');
+    $dtDebut = parserDateIso($dateDebutRaw);
+    $dtFin = parserDateIso($dateFinRaw);
+
+    if ($dtDebut === null || $dtFin === null) {
+        return 'R2 : les dates doivent être au format AAAA-MM-JJ et exister.';
+    }
+
+    $limiteMin = $dtJour->modify('+2 days');
+    if ($dtDebut < $limiteMin) {
+        return 'R3 : le premier jour doit être au moins 2 jours après la date du jour.';
+    }
+
+    $courant = $dtDebut;
+    while ($courant <= $dtFin) {
+        $jourIso = $courant->format('Y-m-d');
+        $dejaReserves = couvertsDejaReservesJour($pdo, $jourIso);
+        if ($dejaReserves + $couverts > 120) {
+            return "R4 : capacité dépassée le {$jourIso} ({$dejaReserves} déjà réservés).";
+        }
+        $courant = $courant->modify('+1 day');
+    }
+
+    return null;
+}
+
 Flight::route('GET /', function () {
     $pdo = Database::getConnection();
     chargerAccueil($pdo);
@@ -110,6 +151,14 @@ Flight::route('POST /reserver', function () {
     }
 
     $couverts = (int) $form['couverts'];
+    $dateJour = $form['date_jour'] !== '' ? $form['date_jour'] : '2026-03-02';
+
+    $erreur = validerR3EtR4($pdo, $dateJour, $form['date_debut'], $form['date_fin'], $couverts);
+    if ($erreur !== null) {
+        chargerAccueil($pdo, $erreur, 'erreur', $form);
+        return;
+    }
+
     $montant = 0;
 
     $stmt = $pdo->prepare(
@@ -124,7 +173,7 @@ Flight::route('POST /reserver', function () {
         ':date_fin' => $form['date_fin'],
         ':montant' => $montant,
         ':statut' => 'confirmee',
-        ':date_reservation' => $form['date_jour'] !== '' ? $form['date_jour'] : '2026-03-02',
+        ':date_reservation' => $dateJour,
     ]);
 
     chargerAccueil(
