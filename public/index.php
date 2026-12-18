@@ -31,6 +31,60 @@ function chargerAccueil(PDO $pdo, ?string $message = null, string $type = 'succe
     ]);
 }
 
+function parserDateIso(string $date): ?DateTimeImmutable
+{
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        return null;
+    }
+
+    [$year, $month, $day] = array_map('intval', explode('-', $date));
+    if (!checkdate($month, $day, $year)) {
+        return null;
+    }
+
+    $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    return $dt instanceof DateTimeImmutable ? $dt : null;
+}
+
+function validerR1EtR2(PDO $pdo, string $clientTrim, string $couvertsRaw, string $menu, string $dateDebutRaw, string $dateFinRaw): ?string
+{
+    $longueurNom = function_exists('mb_strlen') ? mb_strlen($clientTrim, 'UTF-8') : strlen($clientTrim);
+    if ($longueurNom < 1 || $longueurNom > 40) {
+        return 'R1 : le nom du client doit contenir entre 1 et 40 caractères.';
+    }
+
+    if (!preg_match('/^\d+$/', $couvertsRaw)) {
+        return 'R1 : le nombre de couverts doit être un entier entre 1 et 50.';
+    }
+    $couverts = (int) $couvertsRaw;
+    if ($couverts < 1 || $couverts > 50) {
+        return 'R1 : le nombre de couverts doit être un entier entre 1 et 50.';
+    }
+
+    $stmtMenu = $pdo->prepare('SELECT 1 FROM menus WHERE code = :code LIMIT 1');
+    $stmtMenu->execute([':code' => $menu]);
+    if ($stmtMenu->fetchColumn() === false) {
+        return 'R1 : menu inconnu.';
+    }
+
+    $dtDebut = parserDateIso($dateDebutRaw);
+    $dtFin = parserDateIso($dateFinRaw);
+    if ($dtDebut === null || $dtFin === null) {
+        return 'R2 : les dates doivent être au format AAAA-MM-JJ et exister.';
+    }
+
+    if ($dtFin < $dtDebut) {
+        return 'R2 : la date de fin ne peut pas être antérieure à la date de début.';
+    }
+
+    $dureeJours = (int) $dtDebut->diff($dtFin)->days + 1;
+    if ($dureeJours > 5) {
+        return 'R2 : la durée de réservation ne peut pas dépasser 5 jours.';
+    }
+
+    return null;
+}
+
 Flight::route('GET /', function () {
     $pdo = Database::getConnection();
     chargerAccueil($pdo);
@@ -49,6 +103,12 @@ Flight::route('POST /reserver', function () {
     ];
 
     $client = trim($form['client']);
+    $erreur = validerR1EtR2($pdo, $client, $form['couverts'], $form['menu'], $form['date_debut'], $form['date_fin']);
+    if ($erreur !== null) {
+        chargerAccueil($pdo, $erreur, 'erreur', $form);
+        return;
+    }
+
     $couverts = (int) $form['couverts'];
     $montant = 0;
 
