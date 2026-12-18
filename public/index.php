@@ -10,7 +10,7 @@ Flight::set('flight.views.path', __DIR__ . '/../views');
 
 function chargerAccueil(PDO $pdo, ?string $message = null, string $type = 'succes', array $form = []): void
 {
-    $menus = $pdo->query('SELECT code, libelle, prix_couvert FROM menus ORDER BY code')->fetchAll();
+    $menus = $pdo->query('SELECT code, libelle, prix FROM menus ORDER BY code')->fetchAll();
     $reservations = $pdo->query('SELECT * FROM reservations ORDER BY id DESC')->fetchAll();
 
     $defaults = [
@@ -128,7 +128,7 @@ function validerR3EtR4(PDO $pdo, string $dateJourRaw, string $dateDebutRaw, stri
 
 function calculerMontant(PDO $pdo, string $menu, int $couverts, string $dateJourRaw, string $dateDebutRaw, string $dateFinRaw): int
 {
-    $stmt = $pdo->prepare('SELECT prix_couvert FROM menus WHERE code = :code LIMIT 1');
+    $stmt = $pdo->prepare('SELECT prix FROM menus WHERE code = :code LIMIT 1');
     $stmt->execute([':code' => $menu]);
     $prixCouvert = (int) $stmt->fetchColumn();
 
