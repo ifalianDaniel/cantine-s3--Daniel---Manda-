@@ -139,7 +139,7 @@ function calculerMontant(PDO $pdo, string $menu, int $couverts, string $dateJour
     $nbJours = (int) $dtDebut->diff($dtFin)->days + 1;
     $repas = $couverts * $nbJours;
 
-    // R5 : prix de base + majoration express (écart 2 à 4 jours)
+    
     $montant = $repas * $prixCouvert;
     $diff = $dtJour->diff($dtDebut);
     $ecart = $diff->invert === 1 ? - (int) $diff->days : (int) $diff->days;
@@ -147,12 +147,12 @@ function calculerMontant(PDO $pdo, string $menu, int $couverts, string $dateJour
         $montant += intdiv($montant * 10, 100);
     }
 
-    // R6 : remise grand groupe (repas >= 100)
+    
     if ($repas >= 100) {
         $montant -= intdiv($montant * 10, 100);
     }
 
-    // R7 : arrondi à la centaine d'Ariary supérieure
+    
     if ($montant > 0) {
         $montant = intdiv($montant + 99, 100) * 100;
     }
