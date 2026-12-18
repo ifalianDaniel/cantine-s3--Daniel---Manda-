@@ -6,8 +6,8 @@
 ## Réponses — Niveau 1
 
 1. Les contrôles HTML côté navigateur peuvent être contournés (requêtes directes, saisie libre, paramètres modifiés). La validation côté serveur reste indispensable.
-2. Dans `couvertsDejaReservesJour()`, le filtre `WHERE statut = 'confirmee'` exclut les annulées. Sans ce filtre, Mme Hanta verrait des places bloquées à tort et des refus R4 abusifs.
-3. Un ordre fixe garantit un comportement prévisible et évite les erreurs de type/format plus loin. Exemple : nom vide et date `2026-02-30` → R1 s'affiche en premier.
+2. Dans `couvertsDejaReservesJour()`, le filtre `WHERE statut = 'confirmee'` exclut les réservations annulées. Sans ce filtre, Mme Hanta verrait des places bloquées à tort et des refus R4 abusifs.
+3. Un ordre fixe garantit un comportement prévisible et évite les erreurs de type ou de format plus loin. Exemple : un nom vide et une date `2026-02-30` affichent R1 en premier.
 
 ## Réponses — Niveau 2
 
