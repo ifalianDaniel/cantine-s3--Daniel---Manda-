@@ -161,12 +161,12 @@ function calculerMontant(PDO $pdo, string $menu, int $couverts, string $dateJour
 }
 
 Flight::route('GET /', function () {
-    $pdo = Database::getConnection();
+    $pdo = Database::connexion();
     chargerAccueil($pdo);
 });
 
 Flight::route('POST /reserver', function () {
-    $pdo = Database::getConnection();
+    $pdo = Database::connexion();
 
     $form = [
         'date_jour' => trim((string) (Flight::request()->data->date_jour ?? '2026-03-02')),
@@ -219,7 +219,7 @@ Flight::route('POST /reserver', function () {
 });
 
 Flight::route('POST /annuler/@id', function (string $id) {
-    $pdo = Database::getConnection();
+    $pdo = Database::connexion();
 
     $dateJourRaw = trim((string) (Flight::request()->data->date_jour ?? '2026-03-02'));
     $form = ['date_jour' => $dateJourRaw !== '' ? $dateJourRaw : '2026-03-02'];
