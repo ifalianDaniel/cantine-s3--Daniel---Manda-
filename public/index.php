@@ -126,6 +126,40 @@ function validerR3EtR4(PDO $pdo, string $dateJourRaw, string $dateDebutRaw, stri
     return null;
 }
 
+function calculerMontant(PDO $pdo, string $menu, int $couverts, string $dateJourRaw, string $dateDebutRaw, string $dateFinRaw): int
+{
+    $stmt = $pdo->prepare('SELECT prix_couvert FROM menus WHERE code = :code LIMIT 1');
+    $stmt->execute([':code' => $menu]);
+    $prixCouvert = (int) $stmt->fetchColumn();
+
+    $dtJour = parserDateIso($dateJourRaw) ?? new DateTimeImmutable('2026-03-02');
+    $dtDebut = parserDateIso($dateDebutRaw) ?? $dtJour;
+    $dtFin = parserDateIso($dateFinRaw) ?? $dtDebut;
+
+    $nbJours = (int) $dtDebut->diff($dtFin)->days + 1;
+    $repas = $couverts * $nbJours;
+
+    // R5 : prix de base + majoration express (écart 2 à 4 jours)
+    $montant = $repas * $prixCouvert;
+    $diff = $dtJour->diff($dtDebut);
+    $ecart = $diff->invert === 1 ? - (int) $diff->days : (int) $diff->days;
+    if ($ecart >= 2 && $ecart <= 4) {
+        $montant += intdiv($montant * 10, 100);
+    }
+
+    // R6 : remise grand groupe (repas >= 100)
+    if ($repas >= 100) {
+        $montant -= intdiv($montant * 10, 100);
+    }
+
+    // R7 : arrondi à la centaine d'Ariary supérieure
+    if ($montant > 0) {
+        $montant = intdiv($montant + 99, 100) * 100;
+    }
+
+    return $montant;
+}
+
 Flight::route('GET /', function () {
     $pdo = Database::getConnection();
     chargerAccueil($pdo);
@@ -159,7 +193,7 @@ Flight::route('POST /reserver', function () {
         return;
     }
 
-    $montant = 0;
+    $montant = calculerMontant($pdo, $form['menu'], $couverts, $dateJour, $form['date_debut'], $form['date_fin']);
 
     $stmt = $pdo->prepare(
         'INSERT INTO reservations (client, menu, couverts, date_debut, date_fin, montant, statut, date_reservation)
@@ -178,7 +212,7 @@ Flight::route('POST /reserver', function () {
 
     chargerAccueil(
         $pdo,
-        'Réservation enregistrée (montant provisoire : 0 Ar).',
+        'Réservation enregistrée — montant : ' . number_format($montant, 0, '', ' ') . ' Ar.',
         'succes',
         $form
     );
