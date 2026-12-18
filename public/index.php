@@ -218,4 +218,74 @@ Flight::route('POST /reserver', function () {
     );
 });
 
+Flight::route('POST /annuler/@id', function (string $id) {
+    $pdo = Database::getConnection();
+
+    $dateJourRaw = trim((string) (Flight::request()->data->date_jour ?? '2026-03-02'));
+    $form = ['date_jour' => $dateJourRaw !== '' ? $dateJourRaw : '2026-03-02'];
+
+    if (!preg_match('/^\d+$/', $id)) {
+        chargerAccueil($pdo, 'R8 : numéro de réservation inconnu.', 'erreur', $form);
+        return;
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM reservations WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => (int) $id]);
+    $resa = $stmt->fetch();
+
+    if (!$resa) {
+        chargerAccueil($pdo, 'R8 : réservation introuvable.', 'erreur', $form);
+        return;
+    }
+
+    if (($resa['statut'] ?? '') === 'annulee') {
+        chargerAccueil($pdo, 'R8 : cette réservation est déjà annulée.', 'erreur', $form);
+        return;
+    }
+
+    $dtJour = parserDateIso($form['date_jour']) ?? new DateTimeImmutable('2026-03-02');
+    $dtDebut = parserDateIso((string) $resa['date_debut']);
+    if ($dtDebut === null) {
+        chargerAccueil($pdo, 'R8 : date de réservation invalide.', 'erreur', $form);
+        return;
+    }
+
+    $diff = $dtJour->diff($dtDebut);
+    $ecart = $diff->invert === 1 ? - (int) $diff->days : (int) $diff->days;
+
+    if ($ecart < 0) {
+        chargerAccueil($pdo, 'R8 : annulation refusée, la réservation a déjà commencé.', 'erreur', $form);
+        return;
+    }
+
+    if ($ecart >= 7) {
+        $pourcentage = 100;
+    } elseif ($ecart >= 3) {
+        $pourcentage = 50;
+    } else {
+        $pourcentage = 0;
+    }
+
+    $montant = (int) $resa['montant'];
+    $remboursement = intdiv($montant * $pourcentage, 100);
+
+    $upd = $pdo->prepare(
+        "UPDATE reservations
+         SET statut = 'annulee', date_annulation = :date_annulation, remboursement = :remboursement
+         WHERE id = :id"
+    );
+    $upd->execute([
+        ':date_annulation' => $form['date_jour'],
+        ':remboursement' => $remboursement,
+        ':id' => (int) $id,
+    ]);
+
+    chargerAccueil(
+        $pdo,
+        'Réservation #' . (int) $id . ' annulée — remboursement : ' . number_format($remboursement, 0, '', ' ') . ' Ar (' . $pourcentage . ' %).',
+        'succes',
+        $form
+    );
+});
+
 Flight::start();
